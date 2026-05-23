@@ -1,4 +1,5 @@
 import { useEffect, useState, useMemo, lazy, Suspense } from 'react';
+import { Link } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import AppLayout from '@/components/layout/AppLayout';
@@ -111,7 +112,7 @@ export default function EpidemiologisteDashboard() {
 
         {/* Modules innovants — accès rapide */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-          <a href="/assistant" className="group rounded-xl p-4 bg-gradient-to-br from-primary/10 to-primary/5 border border-primary/20 hover:border-primary transition-all hover:shadow-md">
+          <Link to="/assistant" className="group rounded-xl p-4 bg-gradient-to-br from-primary/10 to-primary/5 border border-primary/20 hover:border-primary transition-all hover:shadow-md">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-lg bg-primary/15 flex items-center justify-center group-hover:scale-110 transition-transform">
                 <span className="text-xl">🤖</span>
@@ -121,8 +122,8 @@ export default function EpidemiologisteDashboard() {
                 <p className="text-[11px] text-muted-foreground">Pose tes questions en langage naturel</p>
               </div>
             </div>
-          </a>
-          <a href="/simulateur" className="group rounded-xl p-4 bg-gradient-to-br from-purple-500/10 to-purple-500/5 border border-purple-500/20 hover:border-purple-500 transition-all hover:shadow-md">
+          </Link>
+          <Link to="/simulateur" className="group rounded-xl p-4 bg-gradient-to-br from-purple-500/10 to-purple-500/5 border border-purple-500/20 hover:border-purple-500 transition-all hover:shadow-md">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-lg bg-purple-500/15 flex items-center justify-center group-hover:scale-110 transition-transform">
                 <span className="text-xl">🧬</span>
@@ -132,8 +133,8 @@ export default function EpidemiologisteDashboard() {
                 <p className="text-[11px] text-muted-foreground">Simule l'impact des facteurs de risque</p>
               </div>
             </div>
-          </a>
-          <a href="/forecast" className="group rounded-xl p-4 bg-gradient-to-br from-destructive/10 to-orange-500/5 border border-destructive/20 hover:border-destructive transition-all hover:shadow-md">
+          </Link>
+          <Link to="/forecast" className="group rounded-xl p-4 bg-gradient-to-br from-destructive/10 to-orange-500/5 border border-destructive/20 hover:border-destructive transition-all hover:shadow-md">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-lg bg-destructive/15 flex items-center justify-center group-hover:scale-110 transition-transform">
                 <span className="text-xl">🔥</span>
@@ -143,7 +144,7 @@ export default function EpidemiologisteDashboard() {
                 <p className="text-[11px] text-muted-foreground">Carte de chaleur des 12 prochains mois</p>
               </div>
             </div>
-          </a>
+          </Link>
         </div>
 
         {/* Main Tabs */}
