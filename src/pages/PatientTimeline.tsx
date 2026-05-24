@@ -49,9 +49,11 @@ export default function PatientTimeline() {
   const [params] = useSearchParams();
   const caseId = params.get('case');
   const initialTab = params.get('tab') === 'patient' ? 'patient' : 'cancer';
+  const initialSubTab = params.get('sub') || 'synthese';
 
   const [loading, setLoading] = useState(true);
   const [patient, setPatient] = useState<PatientInfo | null>(null);
+  const [patientDraft, setPatientDraft] = useState<PatientInfo | null>(null);
   const [caseInfo, setCaseInfo] = useState<CaseInfo | null>(null);
   const [rechutes, setRechutes] = useState<Rechute[]>([]);
   const [traitements, setTraitements] = useState<Traitement[]>([]);
@@ -64,6 +66,10 @@ export default function PatientTimeline() {
   const [showTraitement, setShowTraitement] = useState(false);
   const [showDeces, setShowDeces] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [editingPatient, setEditingPatient] = useState(false);
+  const [docType, setDocType] = useState('IRM');
+  const [docFiles, setDocFiles] = useState<File[]>([]);
+  const [uploadingDoc, setUploadingDoc] = useState(false);
 
   const [rechForm, setRechForm] = useState({ type_evenement: 'rechute', date_evenement: '', localisation: '', description: '', stade_tnm: '', traitement_propose: '' });
   const [traitForm, setTraitForm] = useState({ type_traitement: 'Chimiothérapie', date_debut: '', date_fin: '', protocole: '', efficacite: '', effets_secondaires: '', medecin_traitant: '', notes: '' });
@@ -82,6 +88,7 @@ export default function PatientTimeline() {
       const { patients: p, ...rest } = caseData as any;
       setCaseInfo(rest as CaseInfo);
       setPatient(p);
+      setPatientDraft(p);
 
       const { data: rechData } = await supabase.from('cancer_rechutes').select('*').eq('case_id', caseId!).order('date_evenement', { ascending: true });
       setRechutes((rechData as Rechute[]) || []);
@@ -97,6 +104,39 @@ export default function PatientTimeline() {
     const { data, error } = await supabase.storage.from('patient-files').createSignedUrl(f.file_path, 60);
     if (error || !data) { toast.error('Erreur de téléchargement'); return; }
     window.open(data.signedUrl, '_blank');
+  };
+
+  const updateDraft = (key: keyof PatientInfo, value: any) => {
+    setPatientDraft(prev => prev ? { ...prev, [key]: value } : prev);
+  };
+
+  const savePatientInfo = async () => {
+    if (!patient || !patientDraft) return;
+    setSaving(true);
+    const { error } = await supabase.from('patients').update({
+      nom: patientDraft.nom,
+      prenom: patientDraft.prenom,
+      sexe: patientDraft.sexe,
+      date_naissance: patientDraft.date_naissance || null,
+      telephone: patientDraft.telephone || null,
+      adresse: patientDraft.adresse || null,
+      commune: patientDraft.commune || null,
+      wilaya: patientDraft.wilaya || null,
+      num_dossier: patientDraft.num_dossier || null,
+    }).eq('id', patient.id);
+    setSaving(false);
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
+    setPatient(patientDraft);
+    setEditingPatient(false);
+    toast.success('Dossier patient mis a jour');
+  };
+
+  const cancelPatientEdit = () => {
+    setPatientDraft(patient);
+    setEditingPatient(false);
   };
 
   const addRechute = async () => {
@@ -198,6 +238,36 @@ export default function PatientTimeline() {
     setSaving(false);
   };
 
+  const uploadDocuments = async () => {
+    if (!patient || !user || docFiles.length === 0) return;
+    setUploadingDoc(true);
+    try {
+      for (const file of docFiles) {
+        const storagePath = `${patient.id}/${docType}/${Date.now()}_${file.name}`;
+        const { error: upErr } = await supabase.storage.from('patient-files').upload(storagePath, file);
+        if (upErr) throw upErr;
+        const { error: dbErr } = await supabase.from('patient_files').insert({
+          patient_id: patient.id,
+          case_id: caseInfo?.id || null,
+          file_name: file.name,
+          file_path: storagePath,
+          file_type: docType,
+          file_size: file.size,
+          mime_type: file.type,
+          uploaded_by: user.id,
+        });
+        if (dbErr) throw dbErr;
+      }
+      toast.success('Documents ajoutes');
+      setDocFiles([]);
+      fetchData();
+    } catch (err: any) {
+      toast.error(err.message || 'Erreur upload document');
+    } finally {
+      setUploadingDoc(false);
+    }
+  };
+
   const isDeceased = caseInfo?.statut_vital === 'decede';
   const canEdit = (role === 'medecin' || role === 'admin') && !isDeceased;
 
@@ -287,27 +357,101 @@ export default function PatientTimeline() {
 
           {/* ===== DOSSIER PATIENT ===== */}
           <TabsContent value="patient" className="space-y-4">
+            {canEdit && (
+              <div className="flex justify-end gap-2">
+                {editingPatient ? (
+                  <>
+                    <Button variant="outline" size="sm" onClick={cancelPatientEdit} disabled={saving}>Annuler</Button>
+                    <Button size="sm" onClick={savePatientInfo} disabled={saving || !patientDraft?.nom || !patientDraft?.prenom}>
+                      {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />} Enregistrer
+                    </Button>
+                  </>
+                ) : (
+                  <Button variant="outline" size="sm" onClick={() => setEditingPatient(true)}>Modifier</Button>
+                )}
+              </div>
+            )}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="stat-card">
                 <h3 className="font-display font-semibold text-sm mb-3 flex items-center gap-2 text-primary">
                   <IdCard size={16} /> Identité
                 </h3>
-                <Field label="Nom" value={patient.nom} icon={User} />
-                <Field label="Prénom" value={patient.prenom} icon={User} />
-                <Field label="Sexe" value={patient.sexe === 'M' ? 'Masculin' : 'Féminin'} />
-                <Field label="Date de naissance" value={patient.date_naissance ? new Date(patient.date_naissance).toLocaleDateString('fr-DZ') : null} icon={Calendar} />
-                <Field label="Âge" value={age ? `${age} ans` : null} />
-                <Field label="Code patient" value={patient.code_patient} />
-                <Field label="N° dossier hospitalier" value={patient.num_dossier} />
+                {editingPatient && patientDraft ? (
+                  <div className="space-y-3">
+                    <div>
+                      <Label>Nom *</Label>
+                      <Input value={patientDraft.nom} onChange={e => updateDraft('nom', e.target.value)} />
+                    </div>
+                    <div>
+                      <Label>Prenom *</Label>
+                      <Input value={patientDraft.prenom} onChange={e => updateDraft('prenom', e.target.value)} />
+                    </div>
+                    <div>
+                      <Label>Sexe *</Label>
+                      <Select value={patientDraft.sexe} onValueChange={v => updateDraft('sexe', v)}>
+                        <SelectTrigger><SelectValue placeholder="Sexe" /></SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="M">Masculin</SelectItem>
+                          <SelectItem value="F">Feminin</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div>
+                      <Label>Date de naissance</Label>
+                      <Input type="date" value={patientDraft.date_naissance || ''} onChange={e => updateDraft('date_naissance', e.target.value)} />
+                    </div>
+                    <div>
+                      <Label>Numero dossier hospitalier</Label>
+                      <Input value={patientDraft.num_dossier || ''} onChange={e => updateDraft('num_dossier', e.target.value)} />
+                    </div>
+                    <div>
+                      <Label>Code patient</Label>
+                      <Input value={patientDraft.code_patient} disabled />
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    <Field label="Nom" value={patient.nom} icon={User} />
+                    <Field label="Prénom" value={patient.prenom} icon={User} />
+                    <Field label="Sexe" value={patient.sexe === 'M' ? 'Masculin' : 'Féminin'} />
+                    <Field label="Date de naissance" value={patient.date_naissance ? new Date(patient.date_naissance).toLocaleDateString('fr-DZ') : null} icon={Calendar} />
+                    <Field label="Âge" value={age ? `${age} ans` : null} />
+                    <Field label="Code patient" value={patient.code_patient} />
+                    <Field label="N° dossier hospitalier" value={patient.num_dossier} />
+                  </>
+                )}
               </div>
               <div className="stat-card">
                 <h3 className="font-display font-semibold text-sm mb-3 flex items-center gap-2 text-primary">
                   <Phone size={16} /> Coordonnées
                 </h3>
-                <Field label="Téléphone" value={patient.telephone} icon={Phone} />
-                <Field label="Adresse" value={patient.adresse} icon={MapPin} />
-                <Field label="Commune" value={patient.commune} icon={MapPin} />
-                <Field label="Wilaya" value={patient.wilaya} icon={MapPin} />
+                {editingPatient && patientDraft ? (
+                  <div className="space-y-3">
+                    <div>
+                      <Label>Telephone</Label>
+                      <Input value={patientDraft.telephone || ''} onChange={e => updateDraft('telephone', e.target.value)} />
+                    </div>
+                    <div>
+                      <Label>Adresse</Label>
+                      <Input value={patientDraft.adresse || ''} onChange={e => updateDraft('adresse', e.target.value)} />
+                    </div>
+                    <div>
+                      <Label>Commune</Label>
+                      <Input value={patientDraft.commune || ''} onChange={e => updateDraft('commune', e.target.value)} />
+                    </div>
+                    <div>
+                      <Label>Wilaya</Label>
+                      <Input value={patientDraft.wilaya || ''} onChange={e => updateDraft('wilaya', e.target.value)} />
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    <Field label="Téléphone" value={patient.telephone} icon={Phone} />
+                    <Field label="Adresse" value={patient.adresse} icon={MapPin} />
+                    <Field label="Commune" value={patient.commune} icon={MapPin} />
+                    <Field label="Wilaya" value={patient.wilaya} icon={MapPin} />
+                  </>
+                )}
               </div>
             </div>
 
@@ -329,7 +473,7 @@ export default function PatientTimeline() {
 
           {/* ===== DOSSIER CANCER ===== */}
           <TabsContent value="cancer" className="space-y-4">
-            <Tabs defaultValue="synthese" className="space-y-4">
+            <Tabs defaultValue={initialSubTab} className="space-y-4">
               <TabsList className="w-full justify-start flex-wrap h-auto gap-1">
                 <TabsTrigger value="synthese"><Stethoscope size={13} className="mr-1" /> Synthèse</TabsTrigger>
                 <TabsTrigger value="timeline"><Activity size={13} className="mr-1" /> Timeline</TabsTrigger>
@@ -602,8 +746,41 @@ export default function PatientTimeline() {
                     <h3 className="font-display font-semibold text-sm flex items-center gap-2 text-primary">
                       <FolderOpen size={16} /> Documents du dossier ({files.length})
                     </h3>
-                    <p className="text-xs text-muted-foreground">Ajoutés via Nouveau cas → Documents</p>
+                    <p className="text-xs text-muted-foreground">Ajoutez des IRM, scanner, comptes rendus, etc.</p>
                   </div>
+                  {canEdit && !isDeceased && (
+                    <div className="space-y-3 mb-4">
+                      <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                        <div>
+                          <Label>Type de document</Label>
+                          <Select value={docType} onValueChange={setDocType}>
+                            <SelectTrigger><SelectValue /></SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="IRM">IRM</SelectItem>
+                              <SelectItem value="Scanner">Scanner</SelectItem>
+                              <SelectItem value="Radio">Radiographie</SelectItem>
+                              <SelectItem value="Biologie">Biologie</SelectItem>
+                              <SelectItem value="Anapath">Anapath</SelectItem>
+                              <SelectItem value="Compte rendu">Compte rendu</SelectItem>
+                              <SelectItem value="Autre">Autre</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </div>
+                        <div className="md:col-span-2">
+                          <Label>Fichiers</Label>
+                          <Input
+                            type="file"
+                            multiple
+                            accept=".pdf,.jpg,.jpeg,.png,.webp,.dcm,.dicom,.xls,.xlsx,.doc,.docx"
+                            onChange={e => setDocFiles(Array.from(e.target.files || []))}
+                          />
+                        </div>
+                      </div>
+                      <Button onClick={uploadDocuments} disabled={uploadingDoc || docFiles.length === 0}>
+                        {uploadingDoc && <Loader2 className="mr-2 h-4 w-4 animate-spin" />} Ajouter les documents
+                      </Button>
+                    </div>
+                  )}
                   {files.length === 0 ? (
                     <div className="text-center py-8 text-muted-foreground">
                       <FileText size={32} className="mx-auto mb-2 opacity-40" />

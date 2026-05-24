@@ -12,7 +12,7 @@ import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
-import { Search, Plus, Trash2, Loader2, FileX, FilePlus2, User, Activity, Skull } from 'lucide-react';
+import { Search, Plus, Trash2, Loader2, FileX, FilePlus2, User, Activity, Skull, FolderOpen } from 'lucide-react';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 
@@ -237,6 +237,11 @@ export default function CaseList() {
                                   <Activity size={13} aria-hidden="true" /> Cancer
                                 </Button>
                               </Link>
+                              <Link to={`/patient?case=${c.id}&tab=cancer&sub=documents`} aria-label={`Documents ${fullName}`}>
+                                <Button variant="outline" size="sm" className="h-9 gap-1" tabIndex={-1}>
+                                  <FolderOpen size={13} aria-hidden="true" /> Documents
+                                </Button>
+                              </Link>
                               {role === 'admin' && (
                                 <Button
                                   variant="ghost"
@@ -301,6 +306,11 @@ export default function CaseList() {
                           <Link to={`/patient?case=${c.id}&tab=cancer`} aria-label={`Dossier cancer ${fullName}`}>
                             <Button variant="secondary" size="sm" className="h-9 gap-1" tabIndex={-1}>
                               <Activity size={13} aria-hidden="true" /> Cancer
+                            </Button>
+                          </Link>
+                          <Link to={`/patient?case=${c.id}&tab=cancer&sub=documents`} aria-label={`Documents ${fullName}`}>
+                            <Button variant="outline" size="sm" className="h-9 gap-1" tabIndex={-1}>
+                              <FolderOpen size={13} aria-hidden="true" /> Documents
                             </Button>
                           </Link>
                           {role === 'admin' && (
