@@ -11,6 +11,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
+  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { toast } from 'sonner';
 import {
   Loader2, Plus, ArrowLeft, Activity, Pill, AlertCircle, FileText, Upload,
@@ -70,6 +74,8 @@ export default function PatientTimeline() {
   const [docType, setDocType] = useState('IRM');
   const [docFiles, setDocFiles] = useState<File[]>([]);
   const [uploadingDoc, setUploadingDoc] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deletingPatient, setDeletingPatient] = useState(false);
 
   const [rechForm, setRechForm] = useState({ type_evenement: 'rechute', date_evenement: '', localisation: '', description: '', stade_tnm: '', traitement_propose: '' });
   const [traitForm, setTraitForm] = useState({ type_traitement: 'Chimiothérapie', date_debut: '', date_fin: '', protocole: '', efficacite: '', effets_secondaires: '', medecin_traitant: '', notes: '' });
@@ -268,6 +274,42 @@ export default function PatientTimeline() {
     }
   };
 
+  const deletePatientDossier = async () => {
+    if (!patient) return;
+    setDeletingPatient(true);
+    try {
+      const { data: casesData, error: caseErr } = await supabase
+        .from('cancer_cases')
+        .select('id')
+        .eq('patient_id', patient.id);
+      if (caseErr) throw caseErr;
+      const caseIds = (casesData || []).map((c: any) => c.id);
+
+      if (caseIds.length > 0) {
+        await supabase.from('cancer_rechutes').delete().in('case_id', caseIds);
+        await supabase.from('traitements').delete().in('case_id', caseIds);
+      }
+
+      if (files.length > 0) {
+        const paths = files.map(f => f.file_path);
+        await supabase.storage.from('patient-files').remove(paths);
+        await supabase.from('patient_files').delete().eq('patient_id', patient.id);
+      }
+
+      await supabase.from('cancer_cases').delete().eq('patient_id', patient.id);
+      const { error: pErr } = await supabase.from('patients').delete().eq('id', patient.id);
+      if (pErr) throw pErr;
+
+      toast.success('Dossier patient supprime');
+      setConfirmDelete(false);
+      window.location.href = '/cas';
+    } catch (err: any) {
+      toast.error(err.message || 'Erreur de suppression');
+    } finally {
+      setDeletingPatient(false);
+    }
+  };
+
   const isDeceased = caseInfo?.statut_vital === 'decede';
   const canEdit = (role === 'medecin' || role === 'admin') && !isDeceased;
 
@@ -330,7 +372,14 @@ export default function PatientTimeline() {
               {age !== null && ` · ${age} ans`} · <span className="font-mono">{patient.code_patient}</span>
             </p>
           </div>
-          <Badge className="bg-primary/10 text-primary border-primary/20">{caseInfo.type_cancer}</Badge>
+          <div className="flex items-center gap-2">
+            <Badge className="bg-primary/10 text-primary border-primary/20">{caseInfo.type_cancer}</Badge>
+            {canEdit && (
+              <Button variant="destructive" size="sm" onClick={() => setConfirmDelete(true)}>
+                Supprimer dossier
+              </Button>
+            )}
+          </div>
         </div>
 
         {isDeceased && (
@@ -813,6 +862,28 @@ export default function PatientTimeline() {
           </TabsContent>
         </Tabs>
       </div>
+      <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Supprimer le dossier patient</AlertDialogTitle>
+            <AlertDialogDescription>
+              Cette action supprimera le patient, ses cas, documents et evenements associes.
+              Elle est irreversible.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={deletingPatient}>Annuler</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={(e) => { e.preventDefault(); deletePatientDossier(); }}
+              disabled={deletingPatient}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              {deletingPatient && <Loader2 size={14} className="animate-spin mr-1" />}
+              Supprimer
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </AppLayout>
   );
 }
