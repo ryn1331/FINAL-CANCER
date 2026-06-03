@@ -13,6 +13,17 @@ export default function Auth() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
 
+  const demoAccounts = [
+    { label: 'Médecin', email: 'medecin@chu.fr', password: '12345678' },
+    { label: 'Epidémiologiste', email: 'epidemio@chu.fr', password: '12345678' },
+    { label: 'Administrateur', email: 'admin@chu.fr', password: '12345678' },
+  ];
+
+  const fillDemo = (acct: { email: string; password: string }) => {
+    setEmail(acct.email);
+    setPassword(acct.password);
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
@@ -180,10 +191,29 @@ export default function Auth() {
               </Button>
             </form>
 
-            <div className="mt-5 pt-5 border-t border-border/60 text-center">
-              <p className="text-muted-foreground text-xs">
-                Contactez l'administrateur pour obtenir un compte
-              </p>
+            <div className="mt-5 pt-5 border-t border-border/60">
+              <div className="mb-3">
+                <p className="text-foreground font-medium text-sm">Comptes de démonstration</p>
+                <p className="text-muted-foreground text-xs">Utilisez ces identifiants pour tester le site.</p>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3">
+                {demoAccounts.map((a) => (
+                  <div key={a.email} className="flex items-center justify-between gap-3 p-3 rounded-lg bg-muted/5 border border-border/30">
+                    <div className="text-xs">
+                      <div className="font-medium">{a.label}</div>
+                      <div className="text-muted-foreground text-[12px]">{a.email} · {a.password}</div>
+                    </div>
+                    <div>
+                      <Button size="sm" variant="ghost" onClick={() => fillDemo(a)}>Remplir</Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="mt-4 text-center">
+                <p className="text-muted-foreground text-xs">Contactez l'administrateur pour obtenir un compte réel</p>
+              </div>
             </div>
           </div>
 
